@@ -8,6 +8,42 @@ two-repository project; the API lives in
 [ImgToStlPlate](https://github.com/Dalidovich/ImgToStlPlate), cloned as the sibling folder
 `ImgToStlPlate.BE`.
 
+## Part of the ImgToStlPlate application
+
+This repository is **only the frontend**. On its own it can load and crop an image, but every step after
+that — black-and-white conversion, denoise, STL generation — is a call to the backend API. Without the API
+running, step 2 shows "Cannot reach the server." and nothing can be produced.
+
+| Part | Repository | Role |
+|---|---|---|
+| Frontend | `ImgToStlPlate.FE` (this one) | Angular UI: crop, preview, parameters, 3D viewer, download |
+| Backend | [ImgToStlPlate](https://github.com/Dalidovich/ImgToStlPlate), folder `ImgToStlPlate.BE` | ASP.NET Core API: image processing and STL generation; packages both halves into one exe |
+
+The shipped application is the single Windows executable built by `build-single-exe-ImgToStlPlate.ps1` in
+the backend repository: it bundles this SPA into the API's `wwwroot` and serves both from one origin.
+
+## Screenshots
+
+The whole pipeline end to end: upload, crop, black-and-white conversion with orientation and denoise,
+STL render, 3D preview.
+
+![The full pipeline from upload to 3D preview](docs/screenshots/pipeline.gif)
+
+**Step 1 — upload and crop.** The source image on the canvas with a crop rectangle; pan, zoom and rotate
+before confirming.
+
+![Step 1 — upload and crop](docs/screenshots/step1-crop.png)
+
+**Step 2 — black and white.** The thresholded, oriented result returned by the API, with orientation,
+fill-space, invert, plate size and denoise controls.
+
+![Step 2 — black-and-white processing](docs/screenshots/step2-bw.png)
+
+**Step 3 — 3D preview.** The generated relief plate in the three.js viewer; black areas are raised, white
+areas form the thinner base.
+
+![Step 3 — 3D preview](docs/screenshots/step3-preview.png)
+
 ## Tech stack
 
 | | |
@@ -33,11 +69,18 @@ with the object-URL bookkeeping that revokes them.
    debounced by 300 ms and sends each value to `POST /api/convert/denoise` against the *original*
    black-and-white blob, so the effect is never stacked on itself; intensity `0` restores the original
    with no round trip, and superseded requests are switched away from, which the API answers with `499`.
+   The slider value is kept in `StateService`, so coming back from step 3 shows the intensity that
+   produced the current image. Render STL stays disabled while a conversion or denoise is in flight.
    Width, height and thickness in millimetres are entered here too; continuing posts everything to
    `POST /api/convert/to-stl`.
 3. **`step3-stl`** — renders the returned mesh in a three.js viewer with orbit controls, a vertex-color
    invert toggle and a view-rotation reset. The blob is downloaded locally as `model.stl`; saving makes
-   no second request. Entering the step without state redirects back.
+   no second request. Entering the step without state redirects back. An empty or unreadable mesh is
+   reported in the viewer instead of rendering a blank scene.
+
+The app is zoneless (no `zone.js`): state changed inside async callbacks — image `onload`, HTTP
+subscriptions, listeners added directly to the DOM — must be followed by `ChangeDetectorRef.markForCheck()`
+or the template will not update.
 
 ## Repository layout
 
@@ -52,6 +95,7 @@ ImgToStlPlate.FE/
 │  ├─ services/model-dimensions.ts    default plate size, limits, validation messages
 │  ├─ services/problem-details.ts     unwraps application/problem+json into a message
 │  └─ app.routes.ts
+├─ docs/screenshots/                  README screenshots, duplicated in the backend repository
 ├─ proxy.conf.json                    dev-only /api → http://localhost:5257
 └─ angular.json                       build, serve and Vitest targets
 ```
