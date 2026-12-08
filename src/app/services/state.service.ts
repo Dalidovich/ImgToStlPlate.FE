@@ -13,6 +13,7 @@ export class StateService {
   orientation = 'vertical';
   fillSpace = false;
   invert = false;
+  denoiseIntensity = 0;
 
   originalBwImage: Blob | null = null;
   originalBwImageUrl: string | null = null;
@@ -32,6 +33,7 @@ export class StateService {
     this.originalBwImage = null;
     this.currentBwImage = null;
     this.stlBlob = null;
+    this.denoiseIntensity = 0;
   }
 
   reset(): void {
@@ -41,6 +43,7 @@ export class StateService {
     this.originalImage = null;
     this.cropSelection = null;
     this.rotation = 0;
+    this.denoiseIntensity = 0;
   }
 
   setBwImage(blob: Blob): void {

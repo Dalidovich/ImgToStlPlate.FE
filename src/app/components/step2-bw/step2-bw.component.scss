@@ -50,6 +50,7 @@
 
 .image-area {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: stretch;
   justify-content: stretch;
@@ -59,6 +60,7 @@
 
 .canvas-container {
   flex: 1;
+  min-width: 0;
   position: relative;
   background-image:
     linear-gradient(45deg, #404040 25%, transparent 25%),
@@ -105,6 +107,7 @@
 
 .controls {
   width: 280px;
+  flex-shrink: 0;
   padding: 16px;
   background: #222;
   border-left: 1px solid #333;
@@ -190,7 +193,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 250px;
 }
 
 .slider-header {

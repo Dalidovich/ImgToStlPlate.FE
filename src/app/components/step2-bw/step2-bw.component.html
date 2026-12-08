@@ -134,7 +134,7 @@
       <button
         class="render-btn"
         (click)="onRender()"
-        [disabled]="rendering || !state.currentBwImage || hasInvalidDimensions"
+        [disabled]="rendering || !state.currentBwImage || hasInvalidDimensions || !imageLoaded || processing"
       >
         @if (rendering) {
           <span class="btn-spinner"></span> Rendering...

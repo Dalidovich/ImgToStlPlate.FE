@@ -141,6 +141,12 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
       this.state.originalImageUrl = reader.result as string;
       this.loadImageFromUrl(this.state.originalImageUrl);
     };
+    reader.onerror = () => {
+      this.uploadError = 'The file could not be read.';
+      this.state.reset();
+      this.clearFileInput();
+      this.cdr.markForCheck();
+    };
     reader.readAsDataURL(file);
 
     this.cancelSelection();
@@ -161,6 +167,18 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
         this.cdr.markForCheck();
         this.resizeCanvas();
         this.fitImageToCanvas();
+      });
+    };
+    this.image.onerror = () => {
+      this.zone.run(() => {
+        this.uploadError = 'The browser could not decode this image.';
+        this.imageLoaded = false;
+        this.imageWidth = 0;
+        this.imageHeight = 0;
+        this.state.reset();
+        this.clearFileInput();
+        this.cancelSelection();
+        this.cdr.markForCheck();
       });
     };
     this.image.src = url;
@@ -198,17 +216,6 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
     return {
       x: this.panX + (point.x - offsetX) * this.zoom,
       y: this.panY + (point.y - offsetY) * this.zoom,
-    };
-  }
-
-  private imageBoundsOnScreen(): Rect {
-    const { width, height } = this.rotatedImageMetrics();
-    const topLeft = this.imageToScreen({ x: 0, y: 0 });
-    return {
-      x: topLeft.x,
-      y: topLeft.y,
-      width: width * this.zoom,
-      height: height * this.zoom,
     };
   }
 
@@ -274,9 +281,10 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
       }
 
       if (this.mode === 'crop' || this.mode === 'genericSize') {
+        if (!this.imageLoaded) return;
         if (!this.selectionStart) {
-          this.selectionStart = { x, y };
-          this.selectionRect = { x, y, width: 0, height: 0 };
+          this.selectionStart = this.clampPoint(this.screenToImage({ x, y }));
+          this.selectionRect = { x: this.selectionStart.x, y: this.selectionStart.y, width: 0, height: 0 };
         } else {
           this.fixSelection(x, y);
         }
@@ -301,12 +309,7 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
     }
 
     if ((this.mode === 'crop' || this.mode === 'genericSize') && this.selectionStart) {
-      this.selectionRect = this.clampRect(
-        Math.min(this.selectionStart.x, x),
-        Math.min(this.selectionStart.y, y),
-        Math.abs(x - this.selectionStart.x),
-        Math.abs(y - this.selectionStart.y)
-      );
+      this.selectionRect = this.rectBetween(this.selectionStart, this.screenToImage({ x, y }));
       this.render();
     }
   }
@@ -329,32 +332,29 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
 
   private fixSelection(x: number, y: number): void {
     if (!this.selectionStart) return;
-    const sx = this.selectionStart.x;
-    const sy = this.selectionStart.y;
-    const rawX = Math.min(sx, x);
-    const rawY = Math.min(sy, y);
-    const rawW = Math.abs(x - sx);
-    const rawH = Math.abs(y - sy);
-    this.selectionRect = this.clampRect(rawX, rawY, rawW, rawH);
+    this.selectionRect = this.rectBetween(this.selectionStart, this.screenToImage({ x, y }));
     this.selectionStart = null;
-    if (this.selectionRect && this.selectionRect.width > 2 && this.selectionRect.height > 2) {
+    if (this.selectionRect.width * this.zoom > 2 && this.selectionRect.height * this.zoom > 2) {
       this.showOk = true;
     }
   }
 
-  private clampRect(x: number, y: number, w: number, h: number): Rect {
-    const bounds = this.imageBoundsOnScreen();
-    const imgRight = bounds.x + bounds.width;
-    const imgBottom = bounds.y + bounds.height;
-    const left = Math.min(Math.max(bounds.x, x), imgRight);
-    const top = Math.min(Math.max(bounds.y, y), imgBottom);
-    const right = Math.min(imgRight, Math.max(bounds.x, x + w));
-    const bottom = Math.min(imgBottom, Math.max(bounds.y, y + h));
+  private clampPoint(point: { x: number; y: number }): { x: number; y: number } {
+    const { width, height } = this.rotatedImageMetrics();
     return {
-      x: left,
-      y: top,
-      width: Math.max(0, right - left),
-      height: Math.max(0, bottom - top),
+      x: Math.min(Math.max(0, point.x), width),
+      y: Math.min(Math.max(0, point.y), height),
+    };
+  }
+
+  private rectBetween(from: { x: number; y: number }, to: { x: number; y: number }): Rect {
+    const a = this.clampPoint(from);
+    const b = this.clampPoint(to);
+    return {
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      width: Math.abs(b.x - a.x),
+      height: Math.abs(b.y - a.y),
     };
   }
 
@@ -399,17 +399,13 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
   onOkClick(): void {
     if (!this.selectionRect || !this.state.originalImage) return;
 
-    const tl = this.screenToImage({ x: this.selectionRect.x, y: this.selectionRect.y });
-    const br = this.screenToImage({
-      x: this.selectionRect.x + this.selectionRect.width,
-      y: this.selectionRect.y + this.selectionRect.height,
-    });
+    const rect = this.selectionRect;
 
     this.state.cropSelection = {
-      x: Math.round(Math.min(tl.x, br.x)),
-      y: Math.round(Math.min(tl.y, br.y)),
-      width: Math.round(Math.abs(br.x - tl.x)),
-      height: Math.round(Math.abs(br.y - tl.y)),
+      x: Math.max(0, Math.round(rect.x)),
+      y: Math.max(0, Math.round(rect.y)),
+      width: Math.max(0, Math.round(rect.width)),
+      height: Math.max(0, Math.round(rect.height)),
     };
 
     const dimensions = defaultModelDimensions(this.state.cropSelection, this.state.orientation);
@@ -449,19 +445,20 @@ export class Step1CropComponent implements AfterViewInit, OnDestroy {
 
     if (this.selectionRect) {
       const s = this.selectionRect;
+      const topLeft = this.imageToScreen({ x: s.x, y: s.y });
+      const screenWidth = s.width * this.zoom;
+      const screenHeight = s.height * this.zoom;
 
       ctx.strokeStyle = '#00ff88';
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 3]);
-      ctx.strokeRect(s.x, s.y, s.width, s.height);
+      ctx.strokeRect(topLeft.x, topLeft.y, screenWidth, screenHeight);
       ctx.setLineDash([]);
 
-      const tl = this.screenToImage({ x: s.x, y: s.y });
-      const br = this.screenToImage({ x: s.x + s.width, y: s.y + s.height });
-      const label = `${Math.round(br.x - tl.x)} × ${Math.round(br.y - tl.y)}`;
+      const label = `${Math.round(s.width)} × ${Math.round(s.height)}`;
       ctx.fillStyle = '#00ff88';
       ctx.font = '12px monospace';
-      ctx.fillText(label, s.x + 4, s.y - 4);
+      ctx.fillText(label, topLeft.x + 4, topLeft.y - 4);
     }
   }
 }

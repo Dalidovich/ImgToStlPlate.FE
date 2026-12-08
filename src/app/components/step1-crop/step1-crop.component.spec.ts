@@ -92,6 +92,29 @@ describe('Step1CropComponent viewport math', () => {
     expect(to.y - from.y).toBeCloseTo(500 / 2.5, 9);
   });
 
+  it('keeps the selection in image space when the viewport changes', () => {
+    const component = createComponent({ zoom: 1, panX: 10, panY: 20, rotation: 0 });
+    component.imageLoaded = true;
+    component.selectionStart = component['clampPoint'](screenToImage(component, { x: 110, y: 120 }));
+    component['fixSelection'](210, 320);
+
+    const before = { ...component.selectionRect! };
+    component.zoom = 3;
+    component.panX = -50;
+
+    expect(component.selectionRect).toEqual(before);
+    expect(before).toEqual({ x: 100, y: 100, width: 100, height: 200 });
+  });
+
+  it('clamps the selection to the image bounds', () => {
+    const component = createComponent({ zoom: 1, panX: 0, panY: 0, rotation: 0 });
+    component.imageLoaded = true;
+    component.selectionStart = { x: 600, y: 400 };
+    component['fixSelection'](5000, -5000);
+
+    expect(component.selectionRect).toEqual({ x: 600, y: 0, width: 40, height: 400 });
+  });
+
   it('places the rotated image origin at the same screen point for both directions', () => {
     const component = createComponent({ zoom: 1.75, panX: 33, panY: 77, rotation: 45 });
 

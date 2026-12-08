@@ -108,12 +108,14 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
     this.orientation = this.state.orientation;
     this.fillSpace = this.state.fillSpace;
     this.invert = this.state.invert;
+    this.intensity = this.state.denoiseIntensity;
 
     this.bwRequest$
       .pipe(
         tap(() => {
           this.errorMessage = null;
           this.imageLoaded = false;
+          this.cdr.markForCheck();
         }),
         switchMap((fallback) =>
           this.convertService
@@ -129,6 +131,7 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
               catchError((err) => {
                 this.imageLoaded = true;
                 this.showError(err, fallback);
+                this.cdr.markForCheck();
                 return EMPTY;
               })
             )
@@ -138,6 +141,7 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
       .subscribe((blob) => {
         this.state.setBwImage(blob);
         this.loadCurrentImage();
+        this.cdr.markForCheck();
       });
 
     this.intensity$
@@ -151,6 +155,7 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
           } else {
             this.processing = true;
           }
+          this.cdr.markForCheck();
         }),
         switchMap((val) => {
           if (val === 0 || !this.state.originalBwImage) {
@@ -160,6 +165,7 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
             catchError((err) => {
               this.processing = false;
               this.showError(err, 'Failed to denoise the image.');
+              this.cdr.markForCheck();
               return EMPTY;
             })
           );
@@ -170,6 +176,7 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
         this.state.setCurrentBwImage(blob);
         this.loadCurrentImage();
         this.processing = false;
+        this.cdr.markForCheck();
       });
 
     if (!this.state.originalBwImage) {
@@ -207,14 +214,17 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private loadCurrentImage(): void {
     if (!this.state.currentBwImageUrl) return;
+    this.imageLoaded = false;
     this.image.onload = () => {
       this.imageWidth = this.image.naturalWidth;
       this.imageHeight = this.image.naturalHeight;
       this.imageLoaded = true;
+      this.cdr.markForCheck();
       this.fitImageToCanvas();
     };
     this.image.onerror = () => {
       this.imageLoaded = true;
+      this.cdr.markForCheck();
     };
     this.image.src = this.state.currentBwImageUrl;
   }
@@ -300,17 +310,19 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
   private applyOptions(): void {
     if (!this.state.originalImage || !this.state.cropSelection) return;
     this.intensity = 0;
+    this.state.denoiseIntensity = 0;
     this.intensity$.next(0);
     this.processing = false;
     this.bwRequest$.next('Failed to apply the selected options.');
   }
 
   onIntensityChange(): void {
+    this.state.denoiseIntensity = this.intensity;
     this.intensity$.next(this.intensity);
   }
 
   onRender(): void {
-    if (!this.state.currentBwImage || this.hasInvalidDimensions) return;
+    if (!this.state.currentBwImage || this.hasInvalidDimensions || !this.imageLoaded || this.processing) return;
     this.errorMessage = null;
     this.state.modelWidth = this.modelWidth;
     this.state.modelHeight = this.modelHeight;
@@ -319,17 +331,22 @@ export class Step2BwComponent implements OnInit, AfterViewInit, OnDestroy {
     this.state.fillSpace = this.fillSpace;
     this.state.invert = this.invert;
     this.rendering = true;
-    this.convertService.toStl(this.state.currentBwImage, this.modelThickness, this.modelWidth, this.modelHeight, this.orientation).subscribe({
-      next: (blob) => {
-        this.state.stlBlob = blob;
-        this.rendering = false;
-        this.router.navigate(['/step3']);
-      },
-      error: (err) => {
-        this.rendering = false;
-        this.showError(err, 'Failed to generate the STL model.');
-      },
-    });
+    this.convertService
+      .toStl(this.state.currentBwImage, this.modelThickness, this.modelWidth, this.modelHeight, this.orientation)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (blob) => {
+          this.state.stlBlob = blob;
+          this.rendering = false;
+          this.cdr.markForCheck();
+          this.router.navigate(['/step3']);
+        },
+        error: (err) => {
+          this.rendering = false;
+          this.cdr.markForCheck();
+          this.showError(err, 'Failed to generate the STL model.');
+        },
+      });
   }
 
   private showError(error: unknown, fallback: string): void {

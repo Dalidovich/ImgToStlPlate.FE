@@ -116,6 +116,18 @@ describe('StateService', () => {
     expect(state.rotation).toBe(0);
   });
 
+  it('clears the denoise intensity when the black and white state or the whole state is reset', () => {
+    const state = new StateService();
+
+    state.denoiseIntensity = 40;
+    state.resetBwState();
+    expect(state.denoiseIntensity).toBe(0);
+
+    state.denoiseIntensity = 70;
+    state.reset();
+    expect(state.denoiseIntensity).toBe(0);
+  });
+
   it('ignores urls that are not object urls', () => {
     const state = new StateService();
     state.originalImageUrl = 'https://example.test/photo.png';

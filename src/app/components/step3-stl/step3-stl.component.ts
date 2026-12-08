@@ -5,6 +5,7 @@ import {
   ViewChild,
   ElementRef,
   NgZone,
+  ChangeDetectorRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
@@ -35,11 +36,13 @@ export class Step3StlComponent implements AfterViewInit, OnDestroy {
   private initTimeoutId = 0;
   private destroyed = false;
   invertColors = false;
+  loadError: string | null = null;
 
   constructor(
     readonly router: Router,
     private ngZone: NgZone,
-    public state: StateService
+    public state: StateService,
+    private cdr: ChangeDetectorRef
   ) {}
 
   ngAfterViewInit(): void {
@@ -120,41 +123,63 @@ export class Step3StlComponent implements AfterViewInit, OnDestroy {
     const loader = new STLLoader();
     const url = URL.createObjectURL(this.state.stlBlob);
 
-    loader.load(url, (geometry) => {
-      URL.revokeObjectURL(url);
-      if (this.destroyed) {
-        geometry.dispose();
-        return;
+    loader.load(
+      url,
+      (geometry) => {
+        URL.revokeObjectURL(url);
+        if (this.destroyed) {
+          geometry.dispose();
+          return;
+        }
+        this.onGeometryLoaded(geometry);
+      },
+      undefined,
+      () => {
+        URL.revokeObjectURL(url);
+        if (this.destroyed) return;
+        this.loadError = 'Failed to load the STL model.';
+        this.cdr.markForCheck();
       }
-      geometry.computeBoundingBox();
+    );
+  }
 
-      this.geometry = geometry;
-      this.applyVertexColors(this.invertColors);
+  private onGeometryLoaded(geometry: THREE.BufferGeometry): void {
+    const vertexCount = geometry.getAttribute('position')?.count ?? 0;
+    if (vertexCount === 0) {
+      geometry.dispose();
+      this.loadError = 'The model is empty.';
+      this.cdr.markForCheck();
+      return;
+    }
+    geometry.computeBoundingBox();
 
-      this.material = new THREE.MeshPhongMaterial({
-        vertexColors: true,
-        specular: 0x222222,
-        shininess: 20,
-        flatShading: true,
-      });
+    this.geometry = geometry;
+    this.applyVertexColors(this.invertColors);
 
-      this.mesh = new THREE.Mesh(geometry, this.material);
-      this.scene.add(this.mesh);
-
-      const box = new THREE.Box3().setFromObject(this.mesh);
-      const center = box.getCenter(new THREE.Vector3());
-      this.mesh.position.sub(center);
-
-      const size = box.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const fov = this.camera.fov * (Math.PI / 180);
-      let cameraZ = maxDim / (2 * Math.tan(fov / 2));
-      cameraZ *= 1.5;
-      this.camera.position.set(0, 0, cameraZ);
-      this.camera.lookAt(0, 0, 0);
-      this.controls.target.set(0, 0, 0);
-      this.controls.update();
+    this.material = new THREE.MeshPhongMaterial({
+      vertexColors: true,
+      specular: 0x222222,
+      shininess: 20,
+      flatShading: true,
     });
+
+    this.mesh = new THREE.Mesh(geometry, this.material);
+    this.scene.add(this.mesh);
+
+    const box = new THREE.Box3().setFromObject(this.mesh);
+    const center = box.getCenter(new THREE.Vector3());
+    this.mesh.position.sub(center);
+
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const fov = this.camera.fov * (Math.PI / 180);
+    let cameraZ = maxDim / (2 * Math.tan(fov / 2));
+    cameraZ *= 1.5;
+    this.camera.position.set(0, 0, cameraZ);
+    this.camera.lookAt(0, 0, 0);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+    this.cdr.markForCheck();
   }
 
   private applyVertexColors(invert: boolean): void {
@@ -209,6 +234,7 @@ export class Step3StlComponent implements AfterViewInit, OnDestroy {
 
     if (this.mesh) {
       this.mesh.rotation.z += event.deltaY * 0.002;
+      this.cdr.markForCheck();
     }
   };
 

@@ -7,6 +7,9 @@
 
   <div class="viewer-container">
     <div #viewer class="viewer"></div>
+    @if (loadError) {
+      <div class="viewer-error">{{ loadError }}</div>
+    }
     <div class="viewer-hint">Ctrl + Scroll to rotate the preview (view only)</div>
   </div>
 
